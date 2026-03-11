@@ -1,0 +1,139 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required) - Firebase Auth UID
+    //   - email: string (required) - User's email
+    //   - displayName: string (optional) - User's name
+    //   - createdAt: string (required) - ISO 8601 date string
+    //
+    // Collection: sessions
+    // Document ID: {sessionId}
+    // Fields:
+    //   - userId: string (required) - Owner UID
+    //   - jobRole: string (required) - Job title
+    //   - jobDescription: string (optional) - JD
+    //   - experienceLevel: string (optional) - Experience
+    //   - interviewType: string (optional) - Type
+    //   - personality: string (optional) - AI personality
+    //   - status: string (required) - 'in-progress' or 'completed'
+    //   - createdAt: string (required) - ISO 8601 date string
+    //   - overallScore: number (optional) - Score out of 10
+    //   - feedbackSummary: string (optional) - Summary text
+    //
+    // Collection: interactions
+    // Document ID: {interactionId}
+    // Fields:
+    //   - sessionId: string (required) - Parent session ID
+    //   - userId: string (required) - Owner UID
+    //   - questionText: string (required) - AI question
+    //   - userAnswer: string (optional) - User's answer
+    //   - score: number (optional) - Answer score
+    //   - strengths: string (optional) - Feedback
+    //   - weaknesses: string (optional) - Feedback
+    //   - improvedAnswer: string (optional) - Feedback
+    //   - order: number (required) - Question order
+    //   - createdAt: string (required) - ISO 8601 date string
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function uidUnchanged(uidField) {
+      return !(uidField in request.resource.data) || request.resource.data[uidField] == request.auth.uid;
+    }
+
+    function uidNotModified(uidField) {
+      return !(uidField in request.resource.data) || request.resource.data[uidField] == resource.data[uidField];
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Domain Validators
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email', 'createdAt']) &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() < 128 &&
+             data.email is string && isValidEmail(data.email) && data.email.size() < 256 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() < 100)) &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidSession(data) {
+      return hasRequiredFields(['userId', 'jobRole', 'status', 'createdAt']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() < 128 &&
+             data.jobRole is string && data.jobRole.size() > 0 && data.jobRole.size() < 200 &&
+             (!('jobDescription' in data) || (data.jobDescription is string && data.jobDescription.size() < 10000)) &&
+             (!('experienceLevel' in data) || (data.experienceLevel is string && data.experienceLevel.size() < 100)) &&
+             (!('interviewType' in data) || (data.interviewType is string && data.interviewType.size() < 100)) &&
+             (!('personality' in data) || (data.personality is string && data.personality.size() < 100)) &&
+             data.status in ['in-progress', 'completed'] &&
+             isValidDateString(data.createdAt) &&
+             (!('overallScore' in data) || (data.overallScore is number && data.overallScore >= 0 && data.overallScore <= 10)) &&
+             (!('feedbackSummary' in data) || (data.feedbackSummary is string && data.feedbackSummary.size() < 10000));
+    }
+
+    function isValidInteraction(data) {
+      return hasRequiredFields(['sessionId', 'userId', 'questionText', 'order', 'createdAt']) &&
+             data.sessionId is string && data.sessionId.size() > 0 && data.sessionId.size() < 128 &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() < 128 &&
+             data.questionText is string && data.questionText.size() > 0 && data.questionText.size() < 5000 &&
+             (!('userAnswer' in data) || (data.userAnswer is string && data.userAnswer.size() < 10000)) &&
+             (!('score' in data) || (data.score is number && data.score >= 0 && data.score <= 10)) &&
+             (!('strengths' in data) || (data.strengths is string && data.strengths.size() < 5000)) &&
+             (!('weaknesses' in data) || (data.weaknesses is string && data.weaknesses.size() < 5000)) &&
+             (!('improvedAnswer' in data) || (data.improvedAnswer is string && data.improvedAnswer.size() < 10000)) &&
+             data.order is number && data.order >= 0 &&
+             isValidDateString(data.createdAt);
+    }
+
+    // Rules
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && uidUnchanged('uid');
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && uidNotModified('uid') && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidSession(request.resource.data) && uidUnchanged('userId');
+      allow update: if isDocOwner() && isValidSession(request.resource.data) && uidNotModified('userId') && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isDocOwner();
+    }
+
+    match /interactions/{interactionId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidInteraction(request.resource.data) && uidUnchanged('userId');
+      allow update: if isDocOwner() && isValidInteraction(request.resource.data) && uidNotModified('userId') && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isDocOwner();
+    }
+  }
+}

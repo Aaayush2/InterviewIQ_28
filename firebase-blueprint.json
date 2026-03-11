@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A registered user of the platform.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "InterviewSession": {
+      "title": "InterviewSession",
+      "description": "An interview session created by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "The UID of the user who owns this session." },
+        "jobRole": { "type": "string" },
+        "jobDescription": { "type": "string" },
+        "experienceLevel": { "type": "string" },
+        "interviewType": { "type": "string" },
+        "personality": { "type": "string" },
+        "status": { "type": "string", "enum": ["in-progress", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "overallScore": { "type": "number", "description": "Calculated score out of 10" },
+        "feedbackSummary": { "type": "string" }
+      },
+      "required": ["userId", "jobRole", "status", "createdAt"]
+    },
+    "InterviewInteraction": {
+      "title": "InterviewInteraction",
+      "description": "A single question and answer exchange within a session.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "userId": { "type": "string" },
+        "questionText": { "type": "string" },
+        "userAnswer": { "type": "string" },
+        "score": { "type": "number" },
+        "strengths": { "type": "string" },
+        "weaknesses": { "type": "string" },
+        "improvedAnswer": { "type": "string" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "userId", "questionText", "order", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles"
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/InterviewSession" },
+      "description": "Interview sessions"
+    },
+    "/interactions/{interactionId}": {
+      "schema": { "$ref": "#/entities/InterviewInteraction" },
+      "description": "Individual Q&A exchanges"
+    }
+  }
+}

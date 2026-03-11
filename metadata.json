@@ -1,0 +1,5 @@
+{
+  "name": "AI Interview Coach",
+  "description": "An AI-powered Interview Practice Platform with a Personal AI Interviewer Agent that conducts real-time interviews, adapts questions, and provides personalized coaching.",
+  "requestFramePermissions": ["microphone"]
+}
